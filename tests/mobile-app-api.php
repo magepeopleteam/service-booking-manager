@@ -308,8 +308,12 @@ try {
 		$res = $dispatch( 'GET', '/mpwpb-app/v1/staff/queue', array(), array( 'Authorization' => 'Bearer ' . $staff_token ) );
 		$check( $res->get_status() === 200 && count( $res->get_data()['items'] ) >= 1, 'Staff queue returns assigned booking' );
 
+		$pin = (string) get_post_meta( $booking_id, 'mpwpb_pin', true );
+		$check( 1 === preg_match( '/^[0-9]{8}$/D', $pin ), 'New native booking stores an eight-digit verification PIN' );
 		$res = $dispatch( 'POST', '/mpwpb-app/v1/staff/bookings/' . $booking_id . '/verify', array( 'pin' => '' ), array( 'Authorization' => 'Bearer ' . $staff_token ) );
-		$check( $res->get_status() === 200 && $res->get_data()['verified'] === true, 'Staff check-in verify succeeds' );
+		$check( $res->get_status() === 400 && $res->get_data()['code'] === 'mpwpb_pin_required', 'Staff check-in requires the ticket PIN' );
+		$res = $dispatch( 'POST', '/mpwpb-app/v1/staff/bookings/' . $booking_id . '/verify', array( 'pin' => $pin ), array( 'Authorization' => 'Bearer ' . $staff_token ) );
+		$check( $res->get_status() === 200 && $res->get_data()['verified'] === true, 'Staff check-in succeeds with the customer PIN' );
 
 		$res = $dispatch( 'POST', '/mpwpb-app/v1/staff/bookings/' . $booking_id . '/status', array( 'service_status' => 'service_completed', 'note' => 'Done' ), array( 'Authorization' => 'Bearer ' . $staff_token ) );
 		$check( $res->get_status() === 200 && $res->get_data()['booking']['service_status'] === 'service_completed', 'Staff status update succeeds' );

@@ -1248,7 +1248,7 @@
 					}
 				}
 				if ($cpt_name == 'mpwpb_booking') {
-					$pin = $meta_data['mpwpb_user_id'] . $meta_data['mpwpb_order_id'] . $meta_data['mpwpb_id'] . $post_id;
+					$pin = wp_rand(10000000, 99999999);
 					update_post_meta($post_id, 'mpwpb_pin', $pin);
 					// Mark frontend orders as not backend orders
 					update_post_meta($post_id, 'mpwpb_backend_order', 'no');
