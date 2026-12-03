@@ -227,9 +227,28 @@
 				if (!$post_id || get_post_status($post_id) !== 'publish') {
 					return new WP_Error('mpwpb_invalid_service', esc_html__('This booking service is not available.', 'service-booking-manager'));
 				}
+				return self::validate_booking_payload($post_id, array(
+					'mpwpb_service'            => self::request_array('mpwpb_service'),
+					'mpwpb_service_qty'        => self::request_array('mpwpb_service_qty'),
+					'mpwpb_category'           => isset($_POST['mpwpb_category']) ? absint($_POST['mpwpb_category']) : 0,
+					'mpwpb_sub_category'       => isset($_POST['mpwpb_sub_category']) ? absint($_POST['mpwpb_sub_category']) : 0,
+					'mpwpb_date'               => isset($_POST['mpwpb_date']) ? sanitize_text_field(wp_unslash($_POST['mpwpb_date'])) : '',
+					'is_recurring_on'          => isset($_POST['is_recurring_on']) ? sanitize_text_field(wp_unslash($_POST['is_recurring_on'])) : 'off',
+					'recurringCount'           => isset($_POST['recurringCount']) ? absint($_POST['recurringCount']) : 1,
+					'mpwpb_extra_service_type' => array_values(self::request_array('mpwpb_extra_service_type')),
+					'mpwpb_extra_service_qty'  => array_values(self::request_array('mpwpb_extra_service_qty')),
+					'mpwpb_staff_member'       => isset($_POST['mpwpb_staff_member']) ? absint($_POST['mpwpb_staff_member']) : 0,
+				));
+			}
 
-				$services = self::request_array('mpwpb_service');
-				$service_qty = self::request_array('mpwpb_service_qty');
+			/** Authoritative payload validator shared by web AJAX and mobile REST APIs. */
+			public static function validate_booking_payload(int $post_id, array $payload) {
+				if (!$post_id || get_post_type($post_id) !== MPWPB_Function::get_cpt() || get_post_status($post_id) !== 'publish') {
+					return new WP_Error('mpwpb_invalid_service', esc_html__('This booking service is not available.', 'service-booking-manager'));
+				}
+
+				$services = isset($payload['mpwpb_service']) && is_array($payload['mpwpb_service']) ? $payload['mpwpb_service'] : array();
+				$service_qty = isset($payload['mpwpb_service_qty']) && is_array($payload['mpwpb_service_qty']) ? $payload['mpwpb_service_qty'] : array();
 				$configured_services = (array) MPWPB_Global_Function::get_post_info($post_id, 'mpwpb_service', array());
 				$max_service_qty = MPWPB_Global_Function::get_post_info($post_id, 'mpwpb_multiple_service_select', 'off') === 'on' ? 10 : 1;
 				if (!$services) {
@@ -245,17 +264,17 @@
 						return new WP_Error('mpwpb_invalid_selection', esc_html__('The selected service or quantity is invalid.', 'service-booking-manager'));
 					}
 				}
-				$category = isset($_POST['mpwpb_category']) ? absint($_POST['mpwpb_category']) : 0;
-				$sub_category = isset($_POST['mpwpb_sub_category']) ? absint($_POST['mpwpb_sub_category']) : 0;
+				$category = isset($payload['mpwpb_category']) ? absint($payload['mpwpb_category']) : 0;
+				$sub_category = isset($payload['mpwpb_sub_category']) ? absint($payload['mpwpb_sub_category']) : 0;
 				if (($category && MPWPB_Function::get_category_name($post_id, $category) === '')
 					|| ($sub_category && MPWPB_Function::get_sub_category_name($post_id, $sub_category) === '')) {
 					return new WP_Error('mpwpb_invalid_category', esc_html__('The selected service category is invalid.', 'service-booking-manager'));
 				}
 
-				$date_value = isset($_POST['mpwpb_date']) ? sanitize_text_field(wp_unslash($_POST['mpwpb_date'])) : '';
+				$date_value = isset($payload['mpwpb_date']) ? sanitize_text_field((string) $payload['mpwpb_date']) : '';
 				$dates = array_values(array_filter(array_map(array(__CLASS__, 'normalize_datetime'), explode(',', $date_value))));
-				$is_recurring = isset($_POST['is_recurring_on']) && sanitize_text_field(wp_unslash($_POST['is_recurring_on'])) === 'on';
-				$recurring_count = isset($_POST['recurringCount']) ? absint($_POST['recurringCount']) : 1;
+				$is_recurring = isset($payload['is_recurring_on']) && $payload['is_recurring_on'] === 'on';
+				$recurring_count = isset($payload['recurringCount']) ? absint($payload['recurringCount']) : 1;
 				$max_recurring = max(2, absint(MPWPB_Global_Function::get_post_info($post_id, 'mpwpb_max_recurring_count', 26)));
 				if (!$dates || count($dates) !== count(explode(',', $date_value)) || count($dates) !== count(array_unique($dates))) {
 					return new WP_Error('mpwpb_invalid_date', esc_html__('The selected booking date or time is invalid.', 'service-booking-manager'));
@@ -273,8 +292,8 @@
 					}
 				}
 
-				$extra_names = array_values(self::request_array('mpwpb_extra_service_type'));
-				$extra_qty = array_values(self::request_array('mpwpb_extra_service_qty'));
+				$extra_names = isset($payload['mpwpb_extra_service_type']) && is_array($payload['mpwpb_extra_service_type']) ? array_values($payload['mpwpb_extra_service_type']) : array();
+				$extra_qty = isset($payload['mpwpb_extra_service_qty']) && is_array($payload['mpwpb_extra_service_qty']) ? array_values($payload['mpwpb_extra_service_qty']) : array();
 				$configured_extras = (array) MPWPB_Global_Function::get_post_info($post_id, 'mpwpb_extra_service', array());
 				$extras_by_name = array();
 				foreach ($configured_extras as $extra) {
@@ -292,7 +311,7 @@
 					}
 				}
 
-				$staff_id = isset($_POST['mpwpb_staff_member']) ? absint($_POST['mpwpb_staff_member']) : 0;
+				$staff_id = isset($payload['mpwpb_staff_member']) ? absint($payload['mpwpb_staff_member']) : 0;
 				if (!self::validate_staff($post_id, $staff_id, $dates)) {
 					return new WP_Error('mpwpb_invalid_staff', esc_html__('The selected staff member is not available.', 'service-booking-manager'));
 				}
