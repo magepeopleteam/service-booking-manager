@@ -201,40 +201,198 @@ if ( ! class_exists( 'MPWPB_App_Builder_Connection' ) ) {
 			if ( ! current_user_can( 'manage_options' ) ) {
 				return;
 			}
-			$state     = get_option( self::OPTION, array() );
-			$connected = ! empty( $state['hash'] );
-			$release   = get_option( 'mpwpb_app_builder_release', array() );
-			$staff_rel = get_option( 'mpwpb_staff_app_builder_release', array() );
-			$cpt       = class_exists( 'MPWPB_Function' ) ? MPWPB_Function::get_cpt() : 'mpwpb_item';
-			$action_url = admin_url( 'edit.php?post_type=' . $cpt . '&page=' . self::PAGE . '&app_tab=connection' );
+			$state         = get_option( self::OPTION, array() );
+			$connected     = ! empty( $state['hash'] );
+			$created_ts    = ! empty( $state['created'] ) ? (int) $state['created'] : 0;
+			$release       = get_option( 'mpwpb_app_builder_release', array() );
+			$staff_rel     = get_option( 'mpwpb_staff_app_builder_release', array() );
+			$settings      = MPWPB_App_Settings::get();
+			$staff_enabled = (bool) apply_filters( 'mpwpb_staff_app_enabled', false );
+			$site_url      = home_url( '/' );
+			$is_https      = is_ssl() || 0 === strpos( strtolower( $site_url ), 'https://' );
+			$cpt           = class_exists( 'MPWPB_Function' ) ? MPWPB_Function::get_cpt() : 'mpwpb_item';
+			$action_url    = admin_url( 'edit.php?post_type=' . $cpt . '&page=' . self::PAGE . '&app_tab=connection' );
 			?>
-			<h2><?php esc_html_e( 'App Build Dashboard Connection (apps.bithi.online)', 'service-booking-manager' ); ?></h2>
-			<p><?php esc_html_e( 'Connect this website to https://apps.bithi.online to build branded Android (APK/AAB) and iOS-ready Service Booking Customer & Staff apps.', 'service-booking-manager' ); ?></p>
-			<?php if ( $token ) : ?>
-				<div class="notice notice-warning inline" style="padding:12px;">
-					<p><strong><?php esc_html_e( 'Copy this connection code now (shown once):', 'service-booking-manager' ); ?></strong></p>
-					<p><code style="font-size:14px;user-select:all;"><?php echo esc_html( $token ); ?></code></p>
+			<div class="mpwpb-app-grid">
+				<section class="mpwpb-card">
+					<header class="mpwpb-card-head">
+						<div class="mpwpb-card-title-group">
+							<div class="mpwpb-card-icon"><span class="dashicons dashicons-admin-links"></span></div>
+							<div>
+								<h2><?php esc_html_e( 'Website Connection & Key', 'service-booking-manager' ); ?></h2>
+								<p><?php esc_html_e( 'Pair this site with https://apps.bithi.online to build branded Customer & Staff apps.', 'service-booking-manager' ); ?></p>
+							</div>
+						</div>
+						<span class="mpwpb-pill <?php echo $connected ? 'is-on' : 'is-warn'; ?>">
+							<span class="mpwpb-pill-dot"></span>
+							<?php echo $connected ? esc_html__( 'Key Active', 'service-booking-manager' ) : esc_html__( 'Not Connected', 'service-booking-manager' ); ?>
+						</span>
+					</header>
+					<div class="mpwpb-card-body">
+						<div class="mpwpb-field">
+							<label class="mpwpb-field-label" for="mpwpb_builder_site_url"><?php esc_html_e( 'Website URL (paste into apps.bithi.online)', 'service-booking-manager' ); ?></label>
+							<div class="mpwpb-input-group">
+								<input id="mpwpb_builder_site_url" type="url" readonly value="<?php echo esc_url( $site_url ); ?>" />
+								<button type="button" class="mpwpb-btn" data-mpwpb-copy="mpwpb_builder_site_url" data-mpwpb-copy-status="mpwpb_url_copy_status"><?php esc_html_e( 'Copy URL', 'service-booking-manager' ); ?></button>
+							</div>
+							<span class="mpwpb-copy-feedback" id="mpwpb_url_copy_status" role="status"></span>
+						</div>
+
+						<?php if ( ! $is_https ) : ?>
+							<div class="mpwpb-inline-alert">
+								<strong><?php esc_html_e( 'Local HTTP Site Detected:', 'service-booking-manager' ); ?></strong>
+								<?php esc_html_e( 'The cloud builder at https://apps.bithi.online only connects to publicly reachable HTTPS WordPress websites. Your key here works on localhost/API tests and on live HTTPS deployments; for local LAN testing, sideload local test APKs directly.', 'service-booking-manager' ); ?>
+							</div>
+						<?php endif; ?>
+
+						<?php if ( $token ) : ?>
+							<div class="mpwpb-key-box is-fresh">
+								<strong class="mpwpb-field-label"><?php esc_html_e( 'Your New One-Time Connection Key — Copy Now', 'service-booking-manager' ); ?></strong>
+								<textarea id="mpwpb_connection_token" readonly rows="3"><?php echo esc_textarea( $token ); ?></textarea>
+								<div class="mpwpb-key-actions">
+									<button type="button" class="mpwpb-btn mpwpb-btn-primary" data-mpwpb-copy="mpwpb_connection_token" data-mpwpb-copy-status="mpwpb_key_copy_status"><?php esc_html_e( 'Copy Connection Key', 'service-booking-manager' ); ?></button>
+									<span class="mpwpb-copy-feedback" id="mpwpb_key_copy_status" role="status"></span>
+								</div>
+								<span class="mpwpb-field-hint" style="display:block;margin-top:8px;">
+									<?php esc_html_e( 'For security, this key is stored as a SHA-256 hash and shown only right after creation. Paste it into apps.bithi.online before leaving this page.', 'service-booking-manager' ); ?>
+								</span>
+							</div>
+						<?php elseif ( $connected ) : ?>
+							<div class="mpwpb-key-box is-hashed">
+								<strong class="mpwpb-field-label"><?php esc_html_e( 'Connection Key Is Active (Hidden for Security)', 'service-booking-manager' ); ?></strong>
+								<p class="mpwpb-field-hint" style="margin:6px 0 0;">
+									<?php
+									if ( $created_ts ) {
+										echo esc_html(
+											sprintf(
+												/* translators: %s: formatted date/time */
+												__( 'Created on %s. Existing keys are stored hashed and cannot be viewed again. Need the key to connect apps.bithi.online? Click "Rotate Connection Key" below to generate and reveal a fresh key.', 'service-booking-manager' ),
+												wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $created_ts )
+											)
+										);
+									} else {
+										esc_html_e( 'Existing keys are stored hashed and cannot be viewed again. Click "Rotate Connection Key" below to generate and reveal a fresh key.', 'service-booking-manager' );
+									}
+									?>
+								</p>
+							</div>
+						<?php else : ?>
+							<div class="mpwpb-key-box">
+								<strong class="mpwpb-field-label"><?php esc_html_e( 'Generate Your First Connection Key', 'service-booking-manager' ); ?></strong>
+								<p class="mpwpb-field-hint" style="margin:6px 0 0;">
+									<?php esc_html_e( 'No connection key exists yet. Click "Create Connection Key" below — your 64-character key will appear here with a Copy button so you can connect apps.bithi.online.', 'service-booking-manager' ); ?>
+								</p>
+							</div>
+						<?php endif; ?>
+
+						<form method="post" action="<?php echo esc_url( $action_url ); ?>" class="mpwpb-key-actions">
+							<?php wp_nonce_field( self::PAGE . '_connection' ); ?>
+							<button type="submit" name="mpwpb_connection_action" value="create" class="mpwpb-btn mpwpb-btn-primary">
+								<?php echo $connected ? esc_html__( 'Rotate Connection Key', 'service-booking-manager' ) : esc_html__( 'Create Connection Key', 'service-booking-manager' ); ?>
+							</button>
+							<?php if ( $connected ) : ?>
+								<button type="submit" name="mpwpb_connection_action" value="revoke" class="mpwpb-btn mpwpb-btn-danger">
+									<?php esc_html_e( 'Revoke Key', 'service-booking-manager' ); ?>
+								</button>
+							<?php endif; ?>
+						</form>
+					</div>
+				</section>
+
+				<section class="mpwpb-card">
+					<header class="mpwpb-card-head">
+						<div class="mpwpb-card-title-group">
+							<div class="mpwpb-card-icon"><span class="dashicons dashicons-welcome-learn-more"></span></div>
+							<div>
+								<h2><?php esc_html_e( 'How to Connect & Build', 'service-booking-manager' ); ?></h2>
+								<p><?php esc_html_e( 'Follow these three steps on https://apps.bithi.online.', 'service-booking-manager' ); ?></p>
+							</div>
+						</div>
+						<a href="https://apps.bithi.online/" target="_blank" rel="noopener noreferrer" class="mpwpb-btn"><?php esc_html_e( 'Open Dashboard', 'service-booking-manager' ); ?> ↗</a>
+					</header>
+					<div class="mpwpb-card-body">
+						<div class="mpwpb-checklist">
+							<div class="mpwpb-check-item">
+								<span><?php esc_html_e( 'Customer Mobile App API Enabled', 'service-booking-manager' ); ?></span>
+								<span class="mpwpb-check-badge <?php echo 'yes' === $settings['app_enabled'] ? 'is-ok' : 'is-todo'; ?>">
+									<?php echo 'yes' === $settings['app_enabled'] ? esc_html__( 'Ready', 'service-booking-manager' ) : esc_html__( 'Enable in Tab 1', 'service-booking-manager' ); ?>
+								</span>
+							</div>
+							<div class="mpwpb-check-item">
+								<span><?php esc_html_e( 'Customer App Name & Logo Set', 'service-booking-manager' ); ?></span>
+								<span class="mpwpb-check-badge <?php echo ( '' !== trim( (string) $settings['app_name'] ) && '' !== trim( (string) $settings['app_logo'] ) ) ? 'is-ok' : 'is-todo'; ?>">
+									<?php echo ( '' !== trim( (string) $settings['app_name'] ) && '' !== trim( (string) $settings['app_logo'] ) ) ? esc_html__( 'Ready', 'service-booking-manager' ) : esc_html__( 'Set in Tab 1', 'service-booking-manager' ); ?>
+								</span>
+							</div>
+							<div class="mpwpb-check-item">
+								<span><?php esc_html_e( 'Staff App (PRO) Enabled', 'service-booking-manager' ); ?></span>
+								<span class="mpwpb-check-badge <?php echo $staff_enabled ? 'is-ok' : 'is-todo'; ?>">
+									<?php echo $staff_enabled ? esc_html__( 'Ready', 'service-booking-manager' ) : esc_html__( 'Optional PRO', 'service-booking-manager' ); ?>
+								</span>
+							</div>
+						</div>
+
+						<ol class="mpwpb-steps">
+							<li>
+								<span class="mpwpb-step-num">1</span>
+								<div class="mpwpb-step-copy">
+									<strong><?php esc_html_e( 'Save App Branding & Name', 'service-booking-manager' ); ?></strong>
+									<span><?php esc_html_e( 'Set your display name, logo, and primary color under Customer App (and Staff App if using PRO).', 'service-booking-manager' ); ?></span>
+								</div>
+							</li>
+							<li>
+								<span class="mpwpb-step-num">2</span>
+								<div class="mpwpb-step-copy">
+									<strong><?php esc_html_e( 'Generate & Copy Connection Key', 'service-booking-manager' ); ?></strong>
+									<span><?php esc_html_e( 'Click "Create Connection Key" (or "Rotate Connection Key") on the left, then copy both your Website URL and the revealed key.', 'service-booking-manager' ); ?></span>
+								</div>
+							</li>
+							<li>
+								<span class="mpwpb-step-num">3</span>
+								<div class="mpwpb-step-copy">
+									<strong><?php esc_html_e( 'Choose App Type & Build APK/AAB', 'service-booking-manager' ); ?></strong>
+									<span><?php esc_html_e( 'In apps.bithi.online, select "Service Customer App" or "Service Staff App", connect your site, queue Android APK/AAB, and publish straight back here.', 'service-booking-manager' ); ?></span>
+								</div>
+							</li>
+						</ol>
+					</div>
+				</section>
+			</div>
+
+			<?php if ( ! empty( $release['url'] ) || ! empty( $staff_rel['url'] ) ) : ?>
+				<div class="mpwpb-app-grid">
+					<?php if ( ! empty( $release['url'] ) ) : ?>
+						<section class="mpwpb-card">
+							<div class="mpwpb-card-body">
+								<strong><?php esc_html_e( 'Published Customer Android Release', 'service-booking-manager' ); ?></strong>
+								<span class="mpwpb-field-hint"><?php echo esc_html( sprintf( __( 'Version Code %d', 'service-booking-manager' ), (int) ( $release['version'] ?? 1 ) ) ); ?></span>
+								<a class="mpwpb-btn mpwpb-btn-primary" href="<?php echo esc_url( $release['url'] ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Download Customer APK', 'service-booking-manager' ); ?></a>
+							</div>
+						</section>
+					<?php endif; ?>
+					<?php if ( ! empty( $staff_rel['url'] ) ) : ?>
+						<section class="mpwpb-card">
+							<div class="mpwpb-card-body">
+								<strong><?php esc_html_e( 'Published Staff Android Release', 'service-booking-manager' ); ?></strong>
+								<span class="mpwpb-field-hint"><?php echo esc_html( sprintf( __( 'Version Code %d', 'service-booking-manager' ), (int) ( $staff_rel['version'] ?? 1 ) ) ); ?></span>
+								<a class="mpwpb-btn mpwpb-btn-primary" href="<?php echo esc_url( $staff_rel['url'] ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Download Staff APK', 'service-booking-manager' ); ?></a>
+							</div>
+						</section>
+					<?php endif; ?>
 				</div>
 			<?php endif; ?>
-			<p>
-				<strong><?php esc_html_e( 'Status:', 'service-booking-manager' ); ?></strong>
-				<?php echo $connected ? esc_html__( 'Connection code configured', 'service-booking-manager' ) : esc_html__( 'Not connected', 'service-booking-manager' ); ?>
-			</p>
-			<?php if ( ! empty( $release['url'] ) ) : ?>
-				<p><strong><?php esc_html_e( 'Published Customer APK:', 'service-booking-manager' ); ?></strong> <a href="<?php echo esc_url( $release['url'] ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $release['url'] ); ?></a> (v<?php echo esc_html( (string) ( $release['version'] ?? 1 ) ); ?>)</p>
+
+			<?php if ( $connected || ! empty( $release['project_id'] ) || ! empty( $staff_rel['project_id'] ) ) : ?>
+				<details class="mpwpb-details-card">
+					<summary><?php esc_html_e( 'Advanced: Replace Existing App Release Identity', 'service-booking-manager' ); ?></summary>
+					<p class="mpwpb-field-hint" style="margin:10px 0 12px;"><?php esc_html_e( 'Use only if connecting a brand-new builder project to overwrite existing Customer or Staff release locks.', 'service-booking-manager' ); ?></p>
+					<form method="post" action="<?php echo esc_url( $action_url ); ?>" class="mpwpb-key-actions">
+						<?php wp_nonce_field( self::PAGE . '_connection' ); ?>
+						<button type="submit" name="mpwpb_connection_action" value="reset" class="mpwpb-btn"><?php esc_html_e( 'Reset Customer Release Lock & Revoke Key', 'service-booking-manager' ); ?></button>
+						<button type="submit" name="mpwpb_connection_action" value="reset_staff" class="mpwpb-btn"><?php esc_html_e( 'Reset Staff Release Lock', 'service-booking-manager' ); ?></button>
+					</form>
+				</details>
 			<?php endif; ?>
-			<?php if ( ! empty( $staff_rel['url'] ) ) : ?>
-				<p><strong><?php esc_html_e( 'Published Staff APK:', 'service-booking-manager' ); ?></strong> <a href="<?php echo esc_url( $staff_rel['url'] ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $staff_rel['url'] ); ?></a> (v<?php echo esc_html( (string) ( $staff_rel['version'] ?? 1 ) ); ?>)</p>
-			<?php endif; ?>
-			<form method="post" action="<?php echo esc_url( $action_url ); ?>" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;">
-				<?php wp_nonce_field( self::PAGE . '_connection' ); ?>
-				<button type="submit" name="mpwpb_connection_action" value="create" class="button button-primary"><?php echo $connected ? esc_html__( 'Rotate Connection Code', 'service-booking-manager' ) : esc_html__( 'Create Connection Code', 'service-booking-manager' ); ?></button>
-				<?php if ( $connected ) : ?>
-					<button type="submit" name="mpwpb_connection_action" value="revoke" class="button"><?php esc_html_e( 'Revoke Code', 'service-booking-manager' ); ?></button>
-					<button type="submit" name="mpwpb_connection_action" value="reset" class="button"><?php esc_html_e( 'Reset Customer Release Lock', 'service-booking-manager' ); ?></button>
-					<button type="submit" name="mpwpb_connection_action" value="reset_staff" class="button"><?php esc_html_e( 'Reset Staff Release Lock', 'service-booking-manager' ); ?></button>
-				<?php endif; ?>
-			</form>
 			<?php
 		}
 	}
