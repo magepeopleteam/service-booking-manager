@@ -13,6 +13,7 @@ if ( ! class_exists( 'MPWPB_App_Auth' ) ) {
 	class MPWPB_App_Auth {
 		const SESSION_PREFIX = 'mpwpb_app_session_';
 		const SESSION_META   = '_mpwpb_app_session';
+		const PROFILE_NAME_META = '_mpwpb_app_profile_name_initialized';
 		const ACCESS_TTL     = 900;
 		const REFRESH_TTL    = 2592000;
 		private static $current_selector = '';
@@ -295,6 +296,7 @@ if ( ! class_exists( 'MPWPB_App_Auth' ) ) {
 					if ( email_exists( $email ) ) {
 						return self::error( 'mpwpb_app_registration_failed', __( 'Unable to create this account. Try signing in or resetting your password.', 'service-booking-manager' ), 409 );
 					}
+					list( $first_name, $last_name ) = self::split_customer_name( $name );
 					return wp_insert_user(
 						array(
 							'user_login'   => 'mpwpb_' . bin2hex( random_bytes( 12 ) ),
@@ -302,6 +304,9 @@ if ( ! class_exists( 'MPWPB_App_Auth' ) ) {
 							'user_pass'    => $password,
 							'display_name' => $name,
 							'nickname'     => $name,
+							'first_name'   => $first_name,
+							'last_name'    => $last_name,
+							'meta_input'   => array( self::PROFILE_NAME_META => 'yes' ),
 							'role'         => get_role( 'customer' ) ? 'customer' : 'subscriber',
 						)
 					);
@@ -313,7 +318,27 @@ if ( ! class_exists( 'MPWPB_App_Auth' ) ) {
 			return self::issue_session( get_user_by( 'id', $result ), '', 'customer' );
 		}
 
+		private static function split_customer_name( string $name ): array {
+			$parts = preg_split( '/\s+/u', trim( $name ), 2 );
+			return array( $parts[0] ?? '', $parts[1] ?? '' );
+		}
+
+		private static function initialize_legacy_customer_name( WP_User $user ): void {
+			if ( ! preg_match( '/^mpwpb_[a-f0-9]{24}$/D', $user->user_login ) || get_user_meta( $user->ID, self::PROFILE_NAME_META, true ) ) {
+				return;
+			}
+			if ( '' === $user->first_name && '' === $user->last_name && $user->display_name !== $user->user_login ) {
+				list( $first_name, $last_name ) = self::split_customer_name( $user->display_name );
+				update_user_meta( $user->ID, 'first_name', $first_name );
+				update_user_meta( $user->ID, 'last_name', $last_name );
+			}
+			update_user_meta( $user->ID, self::PROFILE_NAME_META, 'yes' );
+		}
+
 		public static function issue_session( WP_User $user, string $selector = '', string $scope = 'customer' ): WP_REST_Response {
+			if ( 'customer' === $scope ) {
+				self::initialize_legacy_customer_name( $user );
+			}
 			$selector = $selector ?: bin2hex( random_bytes( 12 ) );
 			$access   = bin2hex( random_bytes( 32 ) );
 			$refresh  = bin2hex( random_bytes( 32 ) );

@@ -72,36 +72,40 @@ if ( ! class_exists( 'MPWPB_App_Account' ) ) {
 		}
 
 		public function update_me( WP_REST_Request $request ) {
-			$user_id    = get_current_user_id();
-			$first_name = sanitize_text_field( MPWPB_App_Auth::string_param( $request, 'first_name', 120 ) );
-			$last_name  = sanitize_text_field( MPWPB_App_Auth::string_param( $request, 'last_name', 120 ) );
-			$phone      = sanitize_text_field( MPWPB_App_Auth::string_param( $request, 'phone', 60 ) );
-			$address_1  = sanitize_text_field( MPWPB_App_Auth::string_param( $request, 'address_1', 250 ) );
-			$name       = sanitize_text_field( MPWPB_App_Auth::string_param( $request, 'name', 200 ) );
+			$user_id = get_current_user_id();
+			$fields  = array();
+			foreach ( array( 'name' => 200, 'first_name' => 120, 'last_name' => 120, 'phone' => 60, 'address_1' => 250 ) as $key => $maximum ) {
+				if ( ! $request->has_param( $key ) ) {
+					continue;
+				}
+				$value = $request->get_param( $key );
+				if ( ! is_string( $value ) || strlen( $value ) > $maximum ) {
+					return MPWPB_App_Auth::error( 'mpwpb_app_invalid_profile', __( 'Enter valid profile details and try again.', 'service-booking-manager' ) );
+				}
+				$fields[ $key ] = sanitize_text_field( $value );
+			}
 
-			if ( '' !== $first_name ) {
-				update_user_meta( $user_id, 'first_name', $first_name );
-				update_user_meta( $user_id, 'billing_first_name', $first_name );
+			$user_data = array_intersect_key( $fields, array( 'first_name' => true, 'last_name' => true ) );
+			if ( ! empty( $fields['name'] ) || '0' === ( $fields['name'] ?? '' ) ) {
+				$user_data['display_name'] = $fields['name'];
+				$user_data['nickname']     = $fields['name'];
 			}
-			if ( '' !== $last_name ) {
-				update_user_meta( $user_id, 'last_name', $last_name );
-				update_user_meta( $user_id, 'billing_last_name', $last_name );
+			if ( $user_data ) {
+				$updated = wp_update_user( wp_slash( array_merge( array( 'ID' => $user_id ), $user_data ) ) );
+				if ( is_wp_error( $updated ) ) {
+					return $updated;
+				}
 			}
-			if ( '' !== $phone ) {
-				update_user_meta( $user_id, 'billing_phone', $phone );
-				update_user_meta( $user_id, 'phone', $phone );
+			foreach ( array( 'first_name', 'last_name', 'phone', 'address_1' ) as $key ) {
+				if ( isset( $fields[ $key ] ) ) {
+					update_user_meta( $user_id, 'billing_' . $key, wp_slash( $fields[ $key ] ) );
+				}
 			}
-			if ( '' !== $address_1 ) {
-				update_user_meta( $user_id, 'billing_address_1', $address_1 );
+			if ( isset( $fields['phone'] ) ) {
+				update_user_meta( $user_id, 'phone', wp_slash( $fields['phone'] ) );
 			}
-			if ( '' !== $name ) {
-				wp_update_user(
-					array(
-						'ID'           => $user_id,
-						'display_name' => $name,
-						'nickname'     => $name,
-					)
-				);
+			if ( isset( $fields['first_name'] ) || isset( $fields['last_name'] ) ) {
+				update_user_meta( $user_id, MPWPB_App_Auth::PROFILE_NAME_META, 'yes' );
 			}
 			return $this->get_me();
 		}
