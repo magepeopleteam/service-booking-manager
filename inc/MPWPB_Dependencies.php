@@ -45,6 +45,7 @@
 				require_once MPWPB_PLUGIN_DIR . '/Frontend/MPWPB_Direct_Form_Modifier.php';
 				require_once MPWPB_PLUGIN_DIR . '/Frontend/MPWPB_Ajax_File_Upload.php';
 				require_once MPWPB_PLUGIN_DIR . '/Frontend/MPWPB_File_Display_Helper.php';
+				require_once MPWPB_PLUGIN_DIR . '/inc/MPWPB_App.php';
 			}
 			public function mpwpb_upgrade() {
 				if ( get_option( 'mpwpb_conflict_update' ) != 'completed' ) {
