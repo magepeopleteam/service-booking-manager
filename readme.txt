@@ -10,7 +10,7 @@ WC tested up to: 10.9.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-Turn any WordPress site into an online appointment booking system. Real-time calendar, staff scheduling, WooCommerce payments, coupons, and a customer account dashboard — all in one plugin.
+Turn any WordPress site into an online appointment booking system. Real-time calendar, WooCommerce payments, coupons and customer accounts.
 
 == Description ==
 
@@ -116,6 +116,7 @@ Take your booking system further with:
 
 Setting up a booking site for your industry takes just a few steps: install WordPress, pick a compatible theme, install WPBookingly, configure WooCommerce (optional), add your services, publish the booking shortcode, and start accepting appointments. Detailed walkthroughs are available for:
 
+* [WordPress Appointment Booking in 8 Steps](https://mage-people.com/wordpress-appointment-booking/)
 * [Salon & Spa Booking Website](https://mage-people.com/wordpress-salon-booking-plugin/)
 * [Music & Educational Class Booking](https://mage-people.com/how-to-set-up-an-online-musical-class-appointment-system-using-wpbookingly/)
 * [Healthcare Appointment System](https://mage-people.com/set-up-an-online-medical-appointment-system/)
@@ -168,6 +169,18 @@ Yes. Each service can include its own pricing, schedule, availability, extra ser
 
 = Is WPBookingly compatible with any WordPress theme? =
 Yes. WPBookingly is built to work with any properly coded WordPress theme and popular page builders, and it's fully translation-ready for multilingual sites.
+
+= How do I set up appointment booking step by step? =
+Follow the [WordPress appointment booking guide](https://mage-people.com/wordpress-appointment-booking/). It covers installing the plugin, creating the booking page, adding services and prices, setting dates, time slots and capacity, extra services, payment and the shortcode.
+
+= Can customers pay when they arrive instead of online? =
+Yes. In Custom/Native mode the Offline payment gateway is included free, so you can take bookings and collect payment at your venue.
+
+= Will customers see times that are already full? =
+No. When a time slot reaches its capacity it is no longer offered.
+
+= Which time zone do bookings use? =
+Bookings follow the time zone set under Settings > General in WordPress.
 
 = Where do I report a security vulnerability? =
 Please report security issues through the official [Patchstack Vulnerability Disclosure Program](https://patchstack.com/database/vdp/9e5fc652-d645-44ea-8d5a-0947db247fec). Patchstack assists with verification, CVE assignment, and notifying the plugin developers.
