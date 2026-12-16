@@ -137,14 +137,24 @@ try {
 			'mpwpb_extra_service_type' => array(), 'mpwpb_extra_service_qty' => array(),
 		), $extra);
 	};
-	$res = MPWPB_Woocommerce::validate_booking_payload($service_id, $payload_for($payload));
+	// validate_booking_payload() is the shared validator on main; older releases read the request directly.
+	$validate = static function (array $fields) use ($service_id) {
+		if (method_exists('MPWPB_Woocommerce', 'validate_booking_payload')) {
+			return MPWPB_Woocommerce::validate_booking_payload($service_id, $fields);
+		}
+		$_POST = $_REQUEST = $fields;
+		$result = MPWPB_Woocommerce::validate_booking_request($service_id);
+		$_POST = $_REQUEST = array();
+		return $result;
+	};
+	$res = $validate($payload_for($payload));
 	$assert(is_wp_error($res) && 'mpwpb_invalid_staff' === $res->get_error_code(), 'staff: markup as the staff member is refused (it used to count as "no staff")');
-	$res = MPWPB_Woocommerce::validate_booking_payload($service_id, $payload_for((string) $other_staff));
+	$res = $validate($payload_for((string) $other_staff));
 	$assert(is_wp_error($res), 'staff: a staff member not assigned to the service is refused');
-	$res = MPWPB_Woocommerce::validate_booking_payload($service_id, $payload_for('42' . $staff_id . '9'));
+	$res = $validate($payload_for('42' . $staff_id . '9'));
 	$assert(is_wp_error($res), 'staff: an id that is not a staff member is refused');
-	$assert(true === MPWPB_Woocommerce::validate_booking_payload($service_id, $payload_for((string) $staff_id)), 'staff: the assigned staff member is accepted');
-	$assert(true === MPWPB_Woocommerce::validate_booking_payload($service_id, $payload_for('')), 'staff: a booking without a staff member is accepted');
+	$assert(true === $validate($payload_for((string) $staff_id)), 'staff: the assigned staff member is accepted');
+	$assert(true === $validate($payload_for('')), 'staff: a booking without a staff member is accepted');
 
 	/* ── 2. Guest "Book Now" and the real cart ─────────────────────────────────── */
 	wp_set_current_user(0);
