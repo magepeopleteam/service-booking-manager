@@ -164,7 +164,11 @@ if (!class_exists('MPWPB_Recurring_Booking')) {
          */
         public function add_recurring_data_to_cart($cart_item_data, $product_id) {
             if (isset($_POST['mpwpb_is_recurring']) && $_POST['mpwpb_is_recurring'] == 1) {
-                $recurring_type = isset($_POST['mpwpb_recurring_type']) ? sanitize_text_field(wp_unslash($_POST['mpwpb_recurring_type'])) : '';
+                $recurring_type = isset($_POST['mpwpb_recurring_type']) ? sanitize_key(wp_unslash($_POST['mpwpb_recurring_type'])) : '';
+                // Only the repeat patterns the booking form offers; the type is stored on the order.
+                if (!in_array($recurring_type, array('daily', 'weekly', 'bi-weekly', 'monthly'), true)) {
+                    $recurring_type = '';
+                }
                 $recurring_count = isset($_POST['mpwpb_recurring_count']) ? absint($_POST['mpwpb_recurring_count']) : 0;
                 
                 if ($recurring_type && $recurring_count >= 2) {
