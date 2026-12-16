@@ -61,7 +61,9 @@
 					null,
 					$reason
 				);
-				self::add_order_note($booking_id, sprintf(__('Customer requested cancellation. Reason: %s', 'service-booking-manager'), $reason));
+				// Order notes are printed through wp_kses_post(), which would turn "< div" in the
+				// customer's text into markup, so the reason goes in as escaped text.
+				self::add_order_note($booking_id, sprintf(__('Customer requested cancellation. Reason: %s', 'service-booking-manager'), esc_html($reason)));
 				update_post_meta($booking_id, 'mpwpb_cancellation_admin_email_sent', self::send_admin_request_email($booking_id) ? 'yes' : 'no');
 				do_action('mpwpb_cancellation_requested', $booking_id, $reason, $user_id);
 
@@ -84,10 +86,10 @@
 				$reason = (string) get_post_meta($booking_id, 'mpwpb_cancellation_reason', true);
 				$note = __('Cancellation request approved by administrator.', 'service-booking-manager');
 				if ($reason) {
-					$note .= ' ' . sprintf(__('Customer reason: %s', 'service-booking-manager'), $reason);
+					$note .= ' ' . sprintf(__('Customer reason: %s', 'service-booking-manager'), esc_html($reason));
 				}
 				if ($admin_note) {
-					$note .= ' ' . sprintf(__('Administrator note: %s', 'service-booking-manager'), $admin_note);
+					$note .= ' ' . sprintf(__('Administrator note: %s', 'service-booking-manager'), esc_html($admin_note));
 				}
 
 				// The request was inside the cutoff when submitted. Approval may be
@@ -123,7 +125,7 @@
 				}
 
 				self::mark_reviewed($booking_id, self::STATUS_REJECTED, $admin_note);
-				self::add_order_note($booking_id, __('Customer cancellation request rejected by administrator.', 'service-booking-manager') . ($admin_note ? ' ' . $admin_note : ''));
+				self::add_order_note($booking_id, __('Customer cancellation request rejected by administrator.', 'service-booking-manager') . ($admin_note ? ' ' . esc_html($admin_note) : ''));
 				MPWPB_Booking_History::log($booking_id, MPWPB_Booking_History::ACTION_CANCELLATION_REJECTED, '', '', $admin_note);
 				update_post_meta($booking_id, 'mpwpb_cancellation_email_sent', self::send_customer_decision_email($booking_id, false, $admin_note) ? 'yes' : 'no');
 				do_action('mpwpb_cancellation_rejected', $booking_id, $admin_note);

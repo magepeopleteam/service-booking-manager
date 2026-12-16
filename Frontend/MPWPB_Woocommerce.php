@@ -20,6 +20,8 @@
 				add_action('woocommerce_after_checkout_validation', array($this, 'after_checkout_validation'));
 				add_action('woocommerce_store_api_checkout_update_order_meta', array($this, 'validate_store_api_checkout'));
 				add_action('woocommerce_checkout_create_order_line_item', array($this, 'checkout_create_order_line_item'), 90, 4);
+				add_filter('woocommerce_order_item_display_meta_value', array($this, 'order_item_display_meta_value'), 10, 3);
+				add_filter('woocommerce_get_order_note', array($this, 'order_note_plain_text'), 10, 2);
 				add_action('woocommerce_checkout_order_processed', array($this, 'checkout_order_processed'), 90, 3);
 				add_action('woocommerce_store_api_checkout_order_processed', array($this, 'checkout_order_processed'), 90, 3);
 				add_filter('woocommerce_order_status_changed', array($this, 'order_status_changed'), 10, 4);
@@ -187,6 +189,30 @@
 				return in_array($normalized, $slots, true) && MPWPB_Function::get_total_available($post_id, $normalized) > 0;
 			}
 
+			/**
+			 * The staff member id sent with a booking or kept in a cart item.
+			 *
+			 * The booking form posts '' for "no staff" and a user id otherwise.
+			 * absint() would read any other text as "no staff", so it is told
+			 * apart here: 0 = none, > 0 = the id, -1 = not an id at all.
+			 */
+			public static function parse_staff_id($value): int {
+				if (null === $value || false === $value) {
+					return 0;
+				}
+				if (is_int($value)) {
+					return $value >= 0 ? $value : -1;
+				}
+				if (!is_string($value)) {
+					return -1;
+				}
+				$value = trim($value);
+				if ('' === $value) {
+					return 0;
+				}
+				return ctype_digit($value) ? (int) $value : -1;
+			}
+
 			private static function validate_staff($post_id, $staff_id, array $dates): bool {
 				$staff_id = absint($staff_id);
 				if (!$staff_id) {
@@ -237,7 +263,8 @@
 					'recurringCount'           => isset($_POST['recurringCount']) ? absint($_POST['recurringCount']) : 1,
 					'mpwpb_extra_service_type' => array_values(self::request_array('mpwpb_extra_service_type')),
 					'mpwpb_extra_service_qty'  => array_values(self::request_array('mpwpb_extra_service_qty')),
-					'mpwpb_staff_member'       => isset($_POST['mpwpb_staff_member']) ? absint($_POST['mpwpb_staff_member']) : 0,
+					// Kept as sent: validate_booking_payload() refuses anything but '' or a staff id.
+					'mpwpb_staff_member'       => isset($_POST['mpwpb_staff_member']) ? wp_unslash($_POST['mpwpb_staff_member']) : '', // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- parse_staff_id() accepts only digits.
 				));
 			}
 
@@ -311,8 +338,8 @@
 					}
 				}
 
-				$staff_id = isset($payload['mpwpb_staff_member']) ? absint($payload['mpwpb_staff_member']) : 0;
-				if (!self::validate_staff($post_id, $staff_id, $dates)) {
+				$staff_id = self::parse_staff_id($payload['mpwpb_staff_member'] ?? 0);
+				if ($staff_id < 0 || !self::validate_staff($post_id, $staff_id, $dates)) {
 					return new WP_Error('mpwpb_invalid_staff', esc_html__('The selected staff member is not available.', 'service-booking-manager'));
 				}
 				return true;
@@ -334,7 +361,11 @@
 						return new WP_Error('mpwpb_unavailable_cart_item', esc_html__('A booking time in your cart is no longer available. Please choose another time.', 'service-booking-manager'));
 					}
 				}
-				if (!self::validate_staff($post_id, $item['mpwpb_staff_member_id'] ?? 0, $dates)) {
+				$staff_id = self::parse_staff_id($item['mpwpb_staff_member_id'] ?? '');
+				if ($staff_id < 0) {
+					return new WP_Error('mpwpb_invalid_cart_item', esc_html__('The booking cart item is invalid.', 'service-booking-manager'));
+				}
+				if (!self::validate_staff($post_id, $staff_id, $dates)) {
 					return new WP_Error('mpwpb_unavailable_staff', esc_html__('The selected staff member is no longer available.', 'service-booking-manager'));
 				}
 				return true;
@@ -376,7 +407,7 @@
 						}
 
 						$ex_service_types = array_values(self::request_array('mpwpb_extra_service_type'));
-						$ex_service_qty = array_values(self::request_array('mpwpb_extra_service_qty'));
+						$ex_service_qty = array_map('absint', array_values(self::request_array('mpwpb_extra_service_qty')));
 						$ex_service_group = array_fill(0, count($ex_service_types), '');
 						$is_recurring_on = isset($_POST['is_recurring_on']) ? sanitize_text_field( wp_unslash( $_POST['is_recurring_on'] ) ) : 'off';
 						$total_price = self::get_cart_total_price($product_id, $all_service, $ex_service_types, $ex_service_qty, $ex_service_group);
@@ -385,7 +416,8 @@
                             $total_price = self::calculate_discounted_total( $total_price, $recurringCount, $discountPercent );
                         }
 
-                        $mpwpb_staff_member_id = isset($_POST['mpwpb_staff_member']) ? sanitize_text_field(wp_unslash($_POST['mpwpb_staff_member'])) : '';
+                        // Already checked by validate_booking_request(): '' or a staff id assigned to this service.
+                        $mpwpb_staff_member_id = max(0, self::parse_staff_id(isset($_POST['mpwpb_staff_member']) ? wp_unslash($_POST['mpwpb_staff_member']) : '')) ?: ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- parse_staff_id() returns an int.
                         if( $mpwpb_staff_member_id ){
 							$mpwpb_staff_data = get_userdata($mpwpb_staff_member_id);
 							$mpwpb_staff_member = $mpwpb_staff_data ? $mpwpb_staff_data->display_name : '';
@@ -522,6 +554,76 @@
 				return $item_data;
 			}
 			//**************//
+			/**
+			 * Orders placed before the staff id and extra-service quantity were
+			 * checked can hold "< div ..." text. WooCommerce runs every displayed
+			 * meta value through wp_kses_post() before this filter, which turns
+			 * "<" followed by whitespace into a real element, so such a value is
+			 * rebuilt from the stored text with that "<" shown as text. Markup the
+			 * plugin stores itself (prices) never has whitespace after "<".
+			 *
+			 * @param mixed              $display_value Value about to be displayed.
+			 * @param object|null        $meta          Meta row.
+			 * @param WC_Order_Item|null $item          Order item.
+			 * @return mixed
+			 */
+			public function order_item_display_meta_value($display_value, $meta = null, $item = null) {
+				$raw = is_object($meta) && isset($meta->value) ? $meta->value : null;
+				if (!is_string($raw) || !preg_match('/<\s/', $raw)) {
+					return $display_value;
+				}
+				if (!$item instanceof WC_Order_Item || !$item->get_meta('_mpwpb_id', true)) {
+					return $display_value;
+				}
+				return wp_kses_post(self::lt_as_text($raw));
+			}
+
+			/**
+			 * Cancellation notes saved before the customer's reason was escaped can
+			 * hold "< div ..." text, which the order screen's wp_kses_post() would
+			 * turn into markup. On orders with a booking, "<" followed by whitespace
+			 * is shown as text; it is never part of real markup.
+			 *
+			 * @param array           $note    Order note data.
+			 * @param WP_Comment|null $comment Note comment.
+			 * @return array
+			 */
+			public function order_note_plain_text($note, $comment = null) {
+				if (!is_array($note) || !isset($note['content']) || !is_string($note['content']) || !preg_match('/<\s/', $note['content'])) {
+					return $note;
+				}
+				if (self::is_booking_order($note['order_id'] ?? 0)) {
+					$note['content'] = self::lt_as_text($note['content']);
+				}
+				return $note;
+			}
+
+			private static function lt_as_text(string $value): string {
+				return preg_replace('/<(?=\s)/', '&lt;', $value);
+			}
+
+			/** Whether a WooCommerce order has a service booking line. */
+			private static function is_booking_order($order_id): bool {
+				static $cache = array();
+				$order_id = absint($order_id);
+				if (!$order_id || !function_exists('wc_get_order')) {
+					return false;
+				}
+				if (!isset($cache[$order_id])) {
+					$cache[$order_id] = false;
+					$order = wc_get_order($order_id);
+					if ($order) {
+						foreach ($order->get_items() as $order_item) {
+							if ($order_item->get_meta('_mpwpb_id', true)) {
+								$cache[$order_id] = true;
+								break;
+							}
+						}
+					}
+				}
+				return $cache[$order_id];
+			}
+
 			public function after_checkout_validation() {
 				global $woocommerce;
 				$items = $woocommerce->cart->get_cart();
@@ -584,7 +686,7 @@
 
 					$category = $values['mpwpb_category'] ?: '';
                     $mpwpb_staff_name = $values['mpwpb_staff_name'] ?: '';
-					$staff_member = $values['mpwpb_staff_member_id'] ?: '';
+					$staff_member = max(0, self::parse_staff_id($values['mpwpb_staff_member_id'] ?? '')) ?: ''; // Staff id or ''.
 					$sub_category = $values['mpwpb_sub_category'] ?: '';
 					$services = $values['mpwpb_service'] ?: [];
 					$date = $values['mpwpb_date'] ?: '';
@@ -628,16 +730,17 @@
                     }
 					if (sizeof($extra_service) > 0) {
 						foreach ($extra_service as $ex_service) {
-							$item->add_meta_data(esc_html__('Services Name ', 'service-booking-manager'), $ex_service['ex_name']);
-							$item->add_meta_data(esc_html__('Quantity ', 'service-booking-manager'), $ex_service['ex_qty']);
-							$item->add_meta_data(esc_html__('Price ', 'service-booking-manager'), ' ( ' . MPWPB_Global_Function::wc_price($post_id, $ex_service['ex_price']) . ' x ' . $ex_service['ex_qty'] . ') = ' . MPWPB_Global_Function::wc_price($post_id, ($ex_service['ex_price'] * $ex_service['ex_qty'])));
+							$ex_qty = absint($ex_service['ex_qty'] ?? 0);
+							$item->add_meta_data(esc_html__('Services Name ', 'service-booking-manager'), esc_html($ex_service['ex_name']));
+							$item->add_meta_data(esc_html__('Quantity ', 'service-booking-manager'), $ex_qty);
+							$item->add_meta_data(esc_html__('Price ', 'service-booking-manager'), ' ( ' . MPWPB_Global_Function::wc_price($post_id, $ex_service['ex_price']) . ' x ' . $ex_qty . ') = ' . MPWPB_Global_Function::wc_price($post_id, ((float) $ex_service['ex_price'] * $ex_qty)));
 						}
 					}
                     if( $mpwpb_staff_name ){
-                        $item->add_meta_data(esc_html__('Staff Name ', 'service-booking-manager'), $mpwpb_staff_name );
+                        $item->add_meta_data(esc_html__('Staff Name ', 'service-booking-manager'), esc_html($mpwpb_staff_name) );
                     }
 					if ($coupon_code) {
-						$item->add_meta_data(esc_html__('Coupon Applied ', 'service-booking-manager'), $coupon_code);
+						$item->add_meta_data(esc_html__('Coupon Applied ', 'service-booking-manager'), esc_html($coupon_code));
 						$item->add_meta_data(esc_html__('Discount ', 'service-booking-manager'), MPWPB_Global_Function::wc_price($post_id, $discount_amount));
 					}
 					$item->add_meta_data('_mpwpb_id', $post_id);
@@ -1203,7 +1306,7 @@
 							$ex_price = MPWPB_Function::get_extra_price($post_id, $ex_service_types[$i]);
 							$extra_service[$count]['ex_name'] = $ex_service_types[$i];
 							$extra_service[$count]['ex_price'] = $ex_price;
-							$extra_service[$count]['ex_qty'] = $ex_service_qty[$i];
+							$extra_service[$count]['ex_qty'] = absint($ex_service_qty[$i] ?? 0);
 							$extra_service[$count]['mpwpb_date'] = $date ?? '';
 							$count++;
 						}
