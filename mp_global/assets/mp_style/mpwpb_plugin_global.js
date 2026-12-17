@@ -296,9 +296,21 @@ function mpwpb_alert($this, attr = 'alert') {
         // under two different enqueue handles), the widget shows up twice
         // side-by-side. select2 marks an already-initialized <select> with
         // "select2-hidden-accessible", so skip those.
-        $('.mpwpb_select2').not('.select2-hidden-accessible').select2({});
+        $('select.mpwpb_select2').not('.select2-hidden-accessible').select2({});
     });
 }(jQuery));
+//====================================================================Markup attributes=================//
+// .mpwpb_style elements and their data-* attributes can also come from post content, and
+// WordPress keeps encoded markup inside data-* values. Treat every value as plain text:
+// never pass one to .html() or $(), and only follow http(s) links.
+function mpwpb_safe_url(href) {
+    try {
+        let url = href ? new URL(String(href), document.baseURI) : null;
+        return url && (url.protocol === 'http:' || url.protocol === 'https:') ? url.href : '';
+    } catch (e) {
+        return '';
+    }
+}
 //====================================================================Load Bg Image=================//
 function mpwpb_load_bg_image() {
     jQuery('body').find('.mpwpb_style [data-bg-image]:visible').each(function () {
@@ -346,7 +358,7 @@ function mpwpb_resize_bg_image_area(target, bg_url) {
         }
     });
     $(document).on('click', '.mpwpb_style [data-href]', function () {
-        let href = $(this).data('href');
+        let href = mpwpb_safe_url($(this).data('href'));
         if (href) {
             window.location.href = href;
         }
@@ -382,15 +394,10 @@ function mpwpb_text_change(currentTarget) {
     let openText = currentTarget.data('open-text');
     openText = openText ? openText.toString() : '';
     let closeText = currentTarget.data('close-text');
-    closeText = closeText ? closeText : '';
+    closeText = closeText ? closeText.toString() : '';
     if (openText || closeText) {
-        let text = currentTarget.find('[data-text]').html();
-        text = text ? text.toString() : ''
-        if (text !== openText) {
-            currentTarget.find('[data-text]').html(openText);
-        } else {
-            currentTarget.find('[data-text]').html(closeText);
-        }
+        let label = currentTarget.find('[data-text]');
+        label.text(label.first().text() !== openText ? openText : closeText);
     }
 }
 function mpwpb_class_change(currentTarget) {
@@ -451,7 +458,7 @@ function mpwpb_all_content_change($this) {
         let input_value = $(this).val();
         let input_id = $(this).data('input-text');
         $("[data-input-change='" + input_id + "']").each(function () {
-            $(this).html(input_value);
+            $(this).text(input_value);
         });
     });
     $(document).on('keyup change', '.mpwpb_style [data-target-same-input]', function () {
@@ -675,7 +682,7 @@ function mpwpb_sticky_management() {
             if (hash && /^#[\w-]+$/.test(hash)) {
                 let $hashTab = tabLists.find('[data-tabs-target="' + hash + '"]');
                 if ($hashTab.length) {
-                    $hashTab.trigger('click');
+                    mpwpb_open_tab($hashTab);
                     return;
                 }
             }
@@ -684,7 +691,7 @@ function mpwpb_sticky_management() {
             if (!$target.length) {
                 $target = tabLists.find('[data-tabs-target]').first();
             }
-            $target.trigger('click');
+            mpwpb_open_tab($target);
         });
     }
     $(document).ready(function () {
@@ -716,13 +723,15 @@ function mpwpb_sticky_management() {
             }, 400);
         }
     });
-    $(document).on('click', '.mpwpb_style [data-tabs-target]', function () {
-        if (!$(this).hasClass('active')) {
-            let tabsTarget = $(this).data('tabs-target');
-            let parent = $(this).closest('.mpwpb_tabs');
+    // Called directly for the default tab, so opening a page never sends a click to
+    // the other handlers an element in the page content might match.
+    function mpwpb_open_tab($tab) {
+        if ($tab.length && !$tab.hasClass('active')) {
+            let tabsTarget = $tab.data('tabs-target');
+            let parent = $tab.closest('.mpwpb_tabs');
             mpwpbRememberTab(parent, tabsTarget);
             parent.height(parent.height());
-            let tabLists = $(this).closest('.tabLists');
+            let tabLists = $tab.closest('.tabLists');
             // let tabLists = $(this).closest('.mpwpb_add_update_tab');
             let tabsContent = parent.find('.tabsContent:first');
             tabLists.find('[data-tabs-target].active').each(function () {
@@ -730,8 +739,8 @@ function mpwpb_sticky_management() {
                     mpwpb_all_content_change($(this))
                 });
             });
-            $(this).addClass('active').promise().done(function () {
-                mpwpb_all_content_change($(this))
+            $tab.addClass('active').promise().done(function () {
+                mpwpb_all_content_change($tab)
             });
             tabsContent.children('[data-tabs="' + tabsTarget + '"]').slideDown(350);
             tabsContent.children('[data-tabs].active').slideUp(350).removeClass('active').promise().done(function () {
@@ -742,6 +751,9 @@ function mpwpb_sticky_management() {
                 });
             });
         }
+    }
+    $(document).on('click', '.mpwpb_style [data-tabs-target]', function () {
+        mpwpb_open_tab($(this));
     });
 }(jQuery));
 //======================================================================Collapse=================//
@@ -809,7 +821,7 @@ function mpwpb_sticky_management() {
     function collapse_close_inside(currentTarget) {
         let parent_target_close = currentTarget.data('collapse-close-inside');
         if (parent_target_close) {
-            $(parent_target_close).find('[data-collapse]').each(function () {
+            $(document).find(String(parent_target_close)).find('[data-collapse]').each(function () {
                 if ($(this).hasClass('mActive')) {
                     let collapse_id = $(this).data('collapse');
                     let target_collapse = $('[data-collapse-target="' + collapse_id + '"]');

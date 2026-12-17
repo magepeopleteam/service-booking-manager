@@ -261,7 +261,7 @@
 		var isOpen = $more.hasClass('is-open');
 		$more.toggleClass('is-open', !isOpen);
 		$more.find('.mpwpb-selected-summary-more-rows').slideToggle(200);
-		$btn.html(isOpen ? mpwpb_summary_more_text($btn.data('remaining')) : mpwpb_summary_less_text());
+		$btn.html(isOpen ? mpwpb_summary_more_text(parseInt($btn.data('remaining'), 10) || 0) : mpwpb_summary_less_text());
 	});
 
 	function relabelContinueButton($registration) {
