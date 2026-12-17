@@ -644,7 +644,7 @@
             // Add recurring data to the form
             if (!parent.find('[name="mpwpb_is_recurring"]').length) {
                 parent.append('<input type="hidden" name="mpwpb_is_recurring" value="1">');
-                parent.append('<input type="hidden" name="mpwpb_recurring_type" value="' + recurringType + '">');
+                parent.append($('<input type="hidden" name="mpwpb_recurring_type">').val(recurringType));
                 parent.append('<input type="hidden" name="mpwpb_recurring_count" value="' + recurringCount + '">');
             } else {
                 parent.find('[name="mpwpb_is_recurring"]').val(1);
