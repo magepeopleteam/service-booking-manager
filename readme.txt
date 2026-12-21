@@ -2,9 +2,9 @@
 Contributors: aamahin, magepeopleteam, raselsha
 Tags: appointment booking, booking calendar, service booking, online booking, woocommerce booking
 Requires at least: 5.3
-Tested up to: 7.0
+Tested up to: 7.2
 Requires PHP: 7.0
-Stable tag: 1.4.7
+Stable tag: 1.4.8
 WC requires at least: 3.0
 WC tested up to: 10.9.1
 License: GPLv2 or later
@@ -189,6 +189,9 @@ Appneck SDK **does not gather any data by default.** The SDK only starts gatheri
 Learn more about how [Appneck collects and uses this data](https://appneck.com/privacy-policy/).
 
 == Changelog ==
+
+= 1.4.8 =
+* Readme update
 
 = 1.4.7 =
 * Fix: Give the AppNeck SDK instance its own variable name.
