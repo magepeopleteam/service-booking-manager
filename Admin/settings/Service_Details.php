@@ -24,8 +24,9 @@
 				$service_overview_class = $service_overview_status == 'on' ? 'mActive' : '';
 				$service_details_checked = $service_details_status == 'on' ? 'checked' : '';
 				$active_class = $service_details_status == 'on' ? 'mActive' : '';
-				$service_overview_content = get_post_meta($post_id, 'mpwpb_service_overview_content', true);
-				$service_details_content = get_post_meta($post_id, 'mpwpb_service_details_content', true);
+				// Filtered like the service page, so a stored value cannot bring script into the reviewer's editor.
+				$service_overview_content = MPWPB_Function::rich_content_for_output(get_post_meta($post_id, 'mpwpb_service_overview_content', true), $post_id);
+				$service_details_content = MPWPB_Function::rich_content_for_output(get_post_meta($post_id, 'mpwpb_service_details_content', true), $post_id);
 				?>
                 <div class="tabsItem" data-tabs="#mpwpb_service_details">
                     <header>

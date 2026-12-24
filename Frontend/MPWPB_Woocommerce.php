@@ -247,6 +247,90 @@
 				return true;
 			}
 
+			/**
+			 * A service number or a quantity sent with a booking. Returns 0 for
+			 * anything but a plain positive whole number: absint() would turn
+			 * "-10" into 10, so a value could pass the checks and then be priced
+			 * as something else.
+			 */
+			private static function parse_positive_int($value): int {
+				return max(0, self::parse_staff_id($value));
+			}
+
+			/** Configured extra services of a service: name => highest quantity per booking. */
+			private static function get_extra_limits($post_id): array {
+				$limits = array();
+				foreach ((array) MPWPB_Global_Function::get_post_info($post_id, 'mpwpb_extra_service', array()) as $extra) {
+					if (is_array($extra) && !empty($extra['name'])) {
+						$limits[(string) $extra['name']] = max(1, absint($extra['qty'] ?? 1));
+					}
+				}
+				return $limits;
+			}
+
+			/** Every extra may be chosen once, with a whole quantity from 1 to its limit. */
+			private static function are_extras_valid($post_id, array $names, array $quantities): bool {
+				$limits = self::get_extra_limits($post_id);
+				$seen = array();
+				foreach ($names as $key => $name) {
+					$quantity = self::parse_positive_int($quantities[$key] ?? 0);
+					if (!is_string($name) || isset($seen[$name]) || !isset($limits[$name]) || $quantity < 1 || $quantity > $limits[$name]) {
+						return false;
+					}
+					$seen[$name] = true;
+				}
+				return true;
+			}
+
+			/** Every service may be chosen once, with a whole quantity from 1 to the limit. */
+			private static function are_services_valid($post_id, array $service_ids, array $quantities): bool {
+				$configured = (array) MPWPB_Global_Function::get_post_info($post_id, 'mpwpb_service', array());
+				$max_quantity = MPWPB_Global_Function::get_post_info($post_id, 'mpwpb_multiple_service_select', 'off') === 'on' ? 10 : 1;
+				$seen = array();
+				foreach ($service_ids as $key => $service_id) {
+					$service_id = self::parse_positive_int($service_id);
+					$quantity = self::parse_positive_int($quantities[$key] ?? 0);
+					if (!$service_id || isset($seen[$service_id]) || empty($configured[$service_id - 1]['name']) || $quantity < 1 || $quantity > $max_quantity) {
+						return false;
+					}
+					$seen[$service_id] = true;
+				}
+				return !empty($seen);
+			}
+
+			/**
+			 * Works the total of a stored cart item out again from its own services,
+			 * extras and dates, and refuses an item that carries a lower total.
+			 */
+			private static function validate_stored_price($post_id, array $item, int $occurrences): bool {
+				// "Pay Balance" items carry an amount due, not a selection.
+				if (!empty($item['mpwpb_is_balance_payment'])) {
+					return true;
+				}
+				$services = array_filter((array) ($item['mpwpb_service'] ?? array()), 'is_array');
+				$extras = array_filter((array) ($item['mpwpb_extra_service_info'] ?? array()), 'is_array');
+				if (!is_numeric($item['mpwpb_tp'] ?? null)
+					|| !self::are_services_valid($post_id, array_map(static function ($service) { return $service['service_id'] ?? 0; }, $services), array_map(static function ($service) { return $service['qty'] ?? 0; }, $services))
+					|| !self::are_extras_valid($post_id, array_map(static function ($extra) { return $extra['ex_name'] ?? ''; }, $extras), array_map(static function ($extra) { return $extra['ex_qty'] ?? 0; }, $extras))) {
+					return false;
+				}
+				$total = 0.0;
+				foreach ($services as $service) {
+					$total += (float) ($service['price'] ?? 0) * self::parse_positive_int($service['qty']);
+				}
+				foreach ($extras as $extra) {
+					$total += (float) ($extra['ex_price'] ?? 0) * self::parse_positive_int($extra['ex_qty']);
+				}
+				$total = max(0, $total);
+				if ($occurrences > 1) {
+					$discount = MPWPB_Global_Function::get_post_info($post_id, 'mpwpb_enable_recurring', 'no') === 'yes' ? MPWPB_Global_Function::get_post_info($post_id, 'mpwpb_recurring_discount', 0) : 0;
+					$total = self::calculate_discounted_total($total, $occurrences, $discount);
+				}
+				// What an add-on changed through 'mpwpb_add_cart_item' when the item was added.
+				$total += (float) ($item['mpwpb_price_adjustment'] ?? 0);
+				return (float) $item['mpwpb_tp'] + 0.01 >= $total;
+			}
+
 			/** Validate and normalize every customer-controlled booking choice. */
 			public static function validate_booking_request($candidate) {
 				$post_id = self::resolve_service_id($candidate);
@@ -276,20 +360,18 @@
 
 				$services = isset($payload['mpwpb_service']) && is_array($payload['mpwpb_service']) ? $payload['mpwpb_service'] : array();
 				$service_qty = isset($payload['mpwpb_service_qty']) && is_array($payload['mpwpb_service_qty']) ? $payload['mpwpb_service_qty'] : array();
-				$configured_services = (array) MPWPB_Global_Function::get_post_info($post_id, 'mpwpb_service', array());
-				$max_service_qty = MPWPB_Global_Function::get_post_info($post_id, 'mpwpb_multiple_service_select', 'off') === 'on' ? 10 : 1;
 				if (!$services) {
 					return new WP_Error('mpwpb_missing_selection', esc_html__('Please select at least one service.', 'service-booking-manager'));
 				}
 				if (count($services) !== count(array_unique(array_map('absint', $services)))) {
 					return new WP_Error('mpwpb_duplicate_selection', esc_html__('The same service cannot be selected more than once.', 'service-booking-manager'));
 				}
-				foreach ($services as $service_id) {
-					$service_id = absint($service_id);
-					$quantity = isset($service_qty[$service_id]) ? absint($service_qty[$service_id]) : 1;
-					if (!$service_id || !isset($configured_services[$service_id - 1]) || empty($configured_services[$service_id - 1]['name']) || $quantity < 1 || $quantity > $max_service_qty) {
-						return new WP_Error('mpwpb_invalid_selection', esc_html__('The selected service or quantity is invalid.', 'service-booking-manager'));
-					}
+				$quantities = array();
+				foreach ($services as $key => $service_id) {
+					$quantities[$key] = $service_qty[self::parse_positive_int($service_id)] ?? 1;
+				}
+				if (!self::are_services_valid($post_id, $services, $quantities)) {
+					return new WP_Error('mpwpb_invalid_selection', esc_html__('The selected service or quantity is invalid.', 'service-booking-manager'));
 				}
 				$category = isset($payload['mpwpb_category']) ? absint($payload['mpwpb_category']) : 0;
 				$sub_category = isset($payload['mpwpb_sub_category']) ? absint($payload['mpwpb_sub_category']) : 0;
@@ -321,21 +403,11 @@
 
 				$extra_names = isset($payload['mpwpb_extra_service_type']) && is_array($payload['mpwpb_extra_service_type']) ? array_values($payload['mpwpb_extra_service_type']) : array();
 				$extra_qty = isset($payload['mpwpb_extra_service_qty']) && is_array($payload['mpwpb_extra_service_qty']) ? array_values($payload['mpwpb_extra_service_qty']) : array();
-				$configured_extras = (array) MPWPB_Global_Function::get_post_info($post_id, 'mpwpb_extra_service', array());
-				$extras_by_name = array();
-				foreach ($configured_extras as $extra) {
-					if (!empty($extra['name'])) {
-						$extras_by_name[(string) $extra['name']] = max(1, absint($extra['qty'] ?? 1));
-					}
-				}
 				if ($extra_names && MPWPB_Global_Function::get_post_info($post_id, 'mpwpb_extra_service_active', 'off') !== 'on') {
 					return new WP_Error('mpwpb_invalid_extra', esc_html__('Extra services are not available for this booking.', 'service-booking-manager'));
 				}
-				foreach ($extra_names as $key => $name) {
-					$quantity = isset($extra_qty[$key]) ? absint($extra_qty[$key]) : 0;
-					if (!isset($extras_by_name[$name]) || $quantity < 1 || $quantity > $extras_by_name[$name]) {
-						return new WP_Error('mpwpb_invalid_extra', esc_html__('An extra service or quantity is invalid.', 'service-booking-manager'));
-					}
+				if (!self::are_extras_valid($post_id, $extra_names, $extra_qty)) {
+					return new WP_Error('mpwpb_invalid_extra', esc_html__('An extra service or quantity is invalid.', 'service-booking-manager'));
 				}
 
 				$staff_id = self::parse_staff_id($payload['mpwpb_staff_member'] ?? 0);
@@ -368,6 +440,9 @@
 				if (!self::validate_staff($post_id, $staff_id, $dates)) {
 					return new WP_Error('mpwpb_unavailable_staff', esc_html__('The selected staff member is no longer available.', 'service-booking-manager'));
 				}
+				if (!self::validate_stored_price($post_id, $item, count($dates))) {
+					return new WP_Error('mpwpb_invalid_cart_price', esc_html__('The price of your booking could not be confirmed. Please select your booking again.', 'service-booking-manager'));
+				}
 				return true;
 			}
 			/**
@@ -393,21 +468,22 @@
 					if (get_post_type($product_id) == MPWPB_Function::get_cpt()) {
 						$category = isset($_POST['mpwpb_category']) ? sanitize_text_field(wp_unslash($_POST['mpwpb_category'])) : '';
 						$sub_category = isset($_POST['mpwpb_sub_category']) ? sanitize_text_field(wp_unslash($_POST['mpwpb_sub_category'])) : '';
-						$services = self::request_array('mpwpb_service');
+						// Same whole numbers validate_booking_request() has just accepted.
+						$services = array_map(array(__CLASS__, 'parse_positive_int'), self::request_array('mpwpb_service'));
 						$services_qty = self::request_array('mpwpb_service_qty');
 						$date = isset($_POST['mpwpb_date']) ? sanitize_text_field(wp_unslash($_POST['mpwpb_date'])) : '';
 						$all_service = [];
 						if (is_array($services) && sizeof($services)) {
 							foreach ($services as $key => $service) {
-								$all_service[$key]['service_id'] = $service; // 1-based index, needed for coupon service matching
+								$all_service[$key]['service_id'] = (string) $service; // 1-based index, needed for coupon service matching
 								$all_service[$key]['name'] = MPWPB_Function::get_service_name($product_id, $service);
 								$all_service[$key]['price'] = MPWPB_Function::get_price($product_id, $service, $date);
-								$all_service[$key]['qty'] = isset($services_qty[$service]) ? max(1, absint($services_qty[$service])) : 1;
+								$all_service[$key]['qty'] = isset($services_qty[$service]) ? max(1, self::parse_positive_int($services_qty[$service])) : 1;
 							}
 						}
 
 						$ex_service_types = array_values(self::request_array('mpwpb_extra_service_type'));
-						$ex_service_qty = array_map('absint', array_values(self::request_array('mpwpb_extra_service_qty')));
+						$ex_service_qty = array_map(array(__CLASS__, 'parse_positive_int'), array_values(self::request_array('mpwpb_extra_service_qty')));
 						$ex_service_group = array_fill(0, count($ex_service_types), '');
 						$is_recurring_on = isset($_POST['is_recurring_on']) ? sanitize_text_field( wp_unslash( $_POST['is_recurring_on'] ) ) : 'off';
 						$total_price = self::get_cart_total_price($product_id, $all_service, $ex_service_types, $ex_service_qty, $ex_service_group);
@@ -451,6 +527,11 @@
 						}
 						$cart_item_data['mpwpb_payment_choice'] = $payment_choice;
 						$cart_item_data = apply_filters('mpwpb_add_cart_item', $cart_item_data, $product_id);
+						// Kept so validate_stored_price() can tell an add-on's price change from a wrong total.
+						$price_adjustment = (float) ($cart_item_data['mpwpb_tp'] ?? 0) - (float) $total_price;
+						if (abs($price_adjustment) > 0.0001) {
+							$cart_item_data['mpwpb_price_adjustment'] = $price_adjustment;
+						}
 					}
 					$cart_item_data['mpwpb_id'] = $product_id;
 				}
@@ -1299,6 +1380,7 @@
 			public static function cart_extra_service_info($post_id, $date, $ex_service_types, $ex_service_qty): array {
 				$extra_service = array();
 				$service_count = sizeof($ex_service_types);
+				$limits = self::get_extra_limits($post_id);
 				if ($service_count > 0) {
 					$count = 0;
 					for ($i = 0; $i < $service_count; $i++) {
@@ -1306,7 +1388,7 @@
 							$ex_price = MPWPB_Function::get_extra_price($post_id, $ex_service_types[$i]);
 							$extra_service[$count]['ex_name'] = $ex_service_types[$i];
 							$extra_service[$count]['ex_price'] = $ex_price;
-							$extra_service[$count]['ex_qty'] = absint($ex_service_qty[$i] ?? 0);
+							$extra_service[$count]['ex_qty'] = min(self::parse_positive_int($ex_service_qty[$i] ?? 0), $limits[$ex_service_types[$i]] ?? 0);
 							$extra_service[$count]['mpwpb_date'] = $date ?? '';
 							$count++;
 						}
@@ -1322,12 +1404,14 @@
 					}
 				}
 				$ex_price = 0;
+				$limits = self::get_extra_limits($post_id);
 				$service_count = sizeof($ex_service_types);
 				if ($service_count > 0) {
 					for ($i = 0; $i < $service_count; $i++) {
 						if ($ex_service_types[$i]) {
 							$group_name = array_key_exists($i, $ex_service_group) ? $ex_service_group[$i] : '';
-							$ex_price = $ex_price + MPWPB_Function::get_extra_price($post_id, $ex_service_types[$i], $group_name) * $ex_service_qty[$i];
+							$quantity = min(self::parse_positive_int($ex_service_qty[$i] ?? 0), $limits[$ex_service_types[$i]] ?? 0);
+							$ex_price = $ex_price + MPWPB_Function::get_extra_price($post_id, $ex_service_types[$i], $group_name) * $quantity;
 						}
 					}
 				}

@@ -171,7 +171,11 @@ if (!class_exists('MPWPB_Recurring_Booking')) {
                 }
                 $recurring_count = isset($_POST['mpwpb_recurring_count']) ? absint($_POST['mpwpb_recurring_count']) : 0;
                 
-                if ($recurring_type && $recurring_count >= 2) {
+                // Same limits as MPWPB_Woocommerce: the service must offer recurring bookings, up to its own maximum.
+                $max_recurring = max(2, absint(MPWPB_Global_Function::get_post_info($product_id, 'mpwpb_max_recurring_count', 26)));
+                $recurring_enabled = MPWPB_Global_Function::get_post_info($product_id, 'mpwpb_enable_recurring', 'no') === 'yes';
+
+                if ($recurring_enabled && $recurring_type && $recurring_count >= 2 && $recurring_count <= $max_recurring) {
                     $start_date = $cart_item_data['mpwpb_date'];
                     
                     // Calculate recurring dates
