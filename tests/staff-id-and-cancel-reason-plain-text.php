@@ -193,9 +193,11 @@ try {
 		}
 		return $key ? WC()->cart->get_cart_item($key) : array();
 	};
-	$line = $add($form((string) $staff_id, array('mpwpb_extra_service_type' => array('Wash'), 'mpwpb_extra_service_qty' => array('1' . $payload))));
+	$line = $add($form((string) $staff_id, array('mpwpb_extra_service_type' => array('Wash'), 'mpwpb_extra_service_qty' => array('1'))));
 	$assert(!empty($line) && (string) $staff_id === (string) $line['mpwpb_staff_member_id'] && get_userdata($staff_id)->display_name === $line['mpwpb_staff_name'], 'cart: the assigned staff member is stored as its id and name');
-	$assert(!empty($line) && 1 === ($line['mpwpb_extra_service_info'][0]['ex_qty'] ?? null), 'cart: an extra-service quantity is stored as a number, not the posted text');
+	$assert(!empty($line) && 1 === ($line['mpwpb_extra_service_info'][0]['ex_qty'] ?? null), 'cart: an extra-service quantity is stored as a number');
+	$line = $add($form((string) $staff_id, array('mpwpb_extra_service_type' => array('Wash'), 'mpwpb_extra_service_qty' => array('1' . $payload))));
+	$assert(empty($line['mpwpb_id']) && empty($line['mpwpb_extra_service_info']), 'cart: a quantity with text after the number does not make a booking');
 	$line = $add($form('', array('mpwpb_is_recurring' => '1', 'mpwpb_recurring_type' => $payload, 'mpwpb_recurring_count' => '2')));
 	$assert(!empty($line) && empty($line['mpwpb_recurring_type']) && empty($line['mpwpb_is_recurring']), 'cart: a recurring type that is not offered is not stored');
 	$line = $add($form(''));
