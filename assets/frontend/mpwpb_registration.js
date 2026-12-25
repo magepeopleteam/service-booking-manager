@@ -791,7 +791,7 @@ function mpwpb_price_calculation($this) {
             parent.find('.mpwpb_summary_item[data-date]').slideDown('fast');
             if (recurringDatesCount <= 1) {
                 let current_date = parent.find('.mpwpb_date_time_area [data-radio-check="' + date + '"]').data('date');
-                parent.find('.mpwpb_summary_item[data-date]').find('h6').html(current_date);
+                parent.find('.mpwpb_summary_item[data-date]').find('h6').text(current_date);
                 parent.find('#mpwpb_staff_selected_datetime').text(current_date);
             }
         } else {
@@ -1549,7 +1549,7 @@ function mpwpb_price_calculation($this) {
         let service_value = $(this).val();
         if (service_value) {
             let qty = $(this).closest('.mpwpb_extra_service_item').find('[name="mpwpb_extra_service_qty[]"]').val();
-            parent.find('[data-extra-service="' + service_name + '"]').slideDown(350).find('.ex_service_qty').html('x' + qty);
+            parent.find('[data-extra-service="' + service_name + '"]').slideDown(350).find('.ex_service_qty').text('x' + qty);
         } else {
             parent.find('[data-extra-service="' + service_name + '"]').slideUp(350);
         }
